@@ -10,7 +10,7 @@ on:
 
 jobs:
   call-workflow:
-    uses: curatimexai/gitops-infra/.github/workflows/build-and-deploy.yml
+    uses: curatimexai/gitops-infra/.github/workflows/build-and-deploy.yml@master
     with:
       app-name: healthmap-heart-sayings
       backend-image: heart-sayings
