@@ -72,7 +72,6 @@ def suggest_concept_from_text(idiom: str, meaning: str):
         ],
         "reason": "The idiom expresses sadness, melancholy, or emotional suffering."
         },
-    
         "Boredom / indifference": {
             "keywords": [
                 "bored", "boring", "indifferent", "uninterested",
@@ -80,7 +79,6 @@ def suggest_concept_from_text(idiom: str, meaning: str):
             ],
             "reason": "The idiom suggests boredom, indifference, or lack of interest."
         },
-    
         "Love / affection": {
             "keywords": [
                 "love", "romance", "affection", "beloved",
@@ -89,29 +87,20 @@ def suggest_concept_from_text(idiom: str, meaning: str):
             "reason": "The idiom expresses love, affection, or romantic attachment."
         }
     }
-
     scores = {}
-
     for concept, data in concept_rules.items():
         scores[concept] = sum(1 for keyword in data["keywords"] if keyword in text)
-
     idiom_lower = idiom.lower()
-
     if "heart of gold" in idiom_lower or "all heart" in idiom_lower:
         scores["Kind-hearted"] += 3
-
     if "open your heart" in idiom_lower or "bare your heart" in idiom_lower:
         scores["Honesty / openness"] += 3
-
     if "heart in your mouth" in idiom_lower:
         scores["Fear / nervousness"] += 3
-
     if "broken heart" in idiom_lower or "my heart bleeds" in idiom_lower:
         scores["Emotion / strong feelings"] += 3
-
     best_concept = max(scores, key=scores.get)
     best_score = scores[best_concept]
-
     if best_score == 0:
         return {
             "suggested_concept": "Emotion / strong feelings",

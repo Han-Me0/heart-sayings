@@ -241,7 +241,7 @@ function filterIdioms(allIdioms, languageFilter, searchTerm) {
 }
 
 function loadIdioms(languageFilter = "none", searchTerm = "") {
-    const allIdioms = window.idioms || []; // ✅ use injected data
+    const allIdioms = window.idioms || []; // uses injected data
     const clickHint = document.getElementById("clickHint");
 
     const filtered = filterIdioms(allIdioms, languageFilter, searchTerm);
