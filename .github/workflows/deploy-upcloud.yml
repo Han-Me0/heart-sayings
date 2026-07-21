@@ -13,6 +13,6 @@ jobs:
     uses: curatimexai/gitops-infra/.github/workflows/build-and-deploy.yml@master
     with:
       app-name: healthmap-heart-sayings
-      backend-image: heart-sayings
-      backend-context: ./backend
+      image: heart-sayings
+      context: ./backend
     secrets: inherit
