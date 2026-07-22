@@ -1,15 +1,15 @@
-g<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <link rel="icon" href="../static/img/favicon.svg">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Heart sayings</title>
+  <meta charset="UTF-8">
+  <link rel="icon" href="../static/img/favicon.svg">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heart sayings</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../static/style.css">
-    
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="../static/style.css">
 </head>
 <body>
     <header class="site-header">
@@ -24,19 +24,22 @@ g<!DOCTYPE html>
             <a href="/heart-sayings">Home</a>
             <a href="/heart-sayings/concepts">Concepts</a>
             <a href="/heart-sayings/help">Help</a>
-
             {% if admin_logged_in %}
-                <a href="/heart-sayings/admin/logout" class="admin-link">Logout</a>
-            {% else %}
-                <a href="/heart-sayings/admin/login" class="admin-link">Admin</a>
-            {% endif %}
+                <a href="/heart-sayings/admin/logout" class="admin-link">
+                    Logout
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </a>
+              {% else %}
+                <a href="/heart-sayings/admin/login" class="admin-link">
+                    Admin
+                    <i class="fa-solid fa-circle-user"></i>
+                </a>
+              {% endif %}
         </nav>
     </div>
     <div class="navbar-red-line"></div>
 </header>
-    <div>
-        <hr id="red-line">
-    </div>
+    
     <div class="content">
         <p><h1>Heart Sayings project</h1>
         <p>
