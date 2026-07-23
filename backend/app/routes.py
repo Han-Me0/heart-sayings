@@ -53,6 +53,10 @@ def health():
     """
     return jsonify({"status": "ok"}), 200
 
+# Redirect root URL to the homepage
+@bp.route("/", methods=["GET"])
+def home():
+    return redirect(url_for("main.index"))
 
 # Home page
 @bp.route('/heart-sayings', methods=['GET'])

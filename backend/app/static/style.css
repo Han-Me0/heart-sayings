@@ -935,9 +935,9 @@ body {
 .navbar {
     min-height: 100px;
     display: grid;
-    grid-template-columns: 220px 1fr 260px;
+    grid-template-columns: 190px 1fr 200px;
     align-items: center;
-    padding: 0 348px;
+    padding: 0 180px;
 }
 
 .navbar-logo {
