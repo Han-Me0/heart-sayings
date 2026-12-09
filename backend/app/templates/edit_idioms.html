@@ -66,6 +66,23 @@
                 </select>
             </div>
 
+<div class="form-row">
+    <label for="topicSelector">Topics</label>
+
+    <select id="topicSelector" name="topic_ids" multiple size="5">
+        {% for topic in topics %}
+            <option value="{{ topic.id }}"
+                {% if topic.id in selected_topic_ids %}selected{% endif %}>
+                {{ topic.name }}
+            </option>
+        {% endfor %}
+    </select>
+
+    <small>
+        Hold Ctrl (Windows) to select multiple topics.
+    </small>
+</div>
+
             <button type="submit" class="primary-btn">Save</button>
         </form>
     </div>

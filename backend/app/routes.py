@@ -33,7 +33,8 @@ from .repository import (get_all_ideoms,
     get_concept_id_by_description,
     get_idiom_by_id,
     update_idiom,
-    delete_idiom
+    delete_idiom,
+    get_all_topics
 )
 from .ai_helper import (
     suggest_concept_from_text,
@@ -62,11 +63,20 @@ def home():
 @bp.route('/heart-sayings', methods=['GET'])
 def index():
     data = get_all_ideoms()
-    languages = get_languages()
-    if data:
-        print("FIRST ROW FROM DB:", data[0])
-    return render_template("index.html", result=data, languages = languages)
 
+    print("REPOSITORY FUNCTION:", get_all_ideoms.__code__.co_filename, "LINE:", get_all_ideoms.__code__.co_firstlineno)
+
+    print("DEBUG FIRST IDIOM:", data[0] if data else "No idioms")
+
+    languages = get_languages()
+    topics = get_all_topics()
+
+    return render_template(
+        "index.html",
+        result=data,
+        languages=languages,
+        topics=topics
+    )
 
 # Project page
 @bp.route('/heart-sayings/project')
@@ -106,7 +116,8 @@ def suggest():
             return render_template(
                 "suggest.html",
                 error="Language, idiom, and meaning are required.",
-                concepts=get_all_concepts()
+                concepts=get_all_concepts(),
+                languages=get_languages()
             )
 
         if not suggested_concept:
@@ -116,21 +127,21 @@ def suggest():
         if suggested_concept:
             concept_id = get_concept_id_by_description(suggested_concept)
 
-        insert_suggestion(
-            language,
-            idiom,
-            meaning,
-            idiom_translation,
-            meaning_translation,
-            concept_id,
-            submitted_by_name,
-            submitted_by_email,
-            notify_user
-        )
+        try:
+            insert_suggestion(
+                language, idiom, meaning, idiom_translation,
+                meaning_translation, concept_id, submitted_by_name,
+                submitted_by_email, notify_user
+            )
+        except ValueError as exc:
+            return render_template(
+                "suggest.html", error=str(exc),
+                concepts=get_all_concepts(), languages=get_languages()
+            ), 400
 
         return redirect(url_for("main.suggest_success"))
 
-    return render_template("suggest.html", concepts=get_all_concepts())
+    return render_template("suggest.html", concepts=get_all_concepts(), languages=get_languages())
 
 @bp.route("/heart-sayings/suggest/success")
 def suggest_success():
@@ -193,6 +204,8 @@ def edit_idiom_route(idiom_id):
 
     idiom_data = get_idiom_by_id(idiom_id)
     concepts = get_all_concepts()
+    topics = get_all_topics()
+    selected_topic_ids = idiom_data.get("topic_ids", []) if idiom_data else []
 
     if not idiom_data:
         return redirect("/heart-sayings/admin/idioms")
@@ -204,26 +217,32 @@ def edit_idiom_route(idiom_id):
         idiom_translation = request.form.get("idiom_translation", "").strip()
         meaning_translation = request.form.get("meaning_translation", "").strip()
         concept_id = request.form.get("concept_id") or None
+        topic_ids = [int(id) for id in request.form.getlist("topic_ids")]
 
         if not language or not idiom or not meaning:
             error = "Language, idiom, and meaning are required."
             return render_template(
-                "edit_idiom.html",
+                "edit_idioms.html",
                 idiom_data=idiom_data,
                 concepts=concepts,
+                languages=get_languages(),
                 error=error,
                 admin_logged_in=session.get("admin_logged_in")
             )
 
-        update_idiom(
-            idiom_id,
-            language,
-            idiom,
-            meaning,
-            idiom_translation,
-            meaning_translation,
-            concept_id
-        )
+        try:
+            update_idiom(
+                idiom_id, language, idiom, meaning,
+                idiom_translation, meaning_translation, concept_id,
+                topic_ids=topic_ids
+            )
+        except ValueError as exc:
+            return render_template(
+                "edit_idioms.html", idiom_data=idiom_data,
+                concepts=concepts, languages=get_languages(),
+                error=str(exc),
+                admin_logged_in=session.get("admin_logged_in")
+            ), 400
 
         return redirect("/heart-sayings/admin/idioms")
 
@@ -231,9 +250,11 @@ def edit_idiom_route(idiom_id):
         "edit_idioms.html",
         idiom_data=idiom_data,
         concepts=concepts,
+        languages=get_languages(),
+        topics=topics,
+        selected_topic_ids=selected_topic_ids,
         admin_logged_in=session.get("admin_logged_in")
     )
-
 
 @bp.route('/heart-sayings/admin/idioms/delete/<int:idiom_id>', methods=['POST'])
 def delete_idiom_route(idiom_id):
@@ -378,14 +399,4 @@ def privacy():
 def terms():
     return render_template("terms.html")
 
-@bp.route("/heart-sayings/test-email")
-def test_email():
-
-    send_review_notification(
-        "haninjamalmzher@gmail.com",
-        "Hanin",
-        "heart of gold",
-        "approved"
-    )
-
-    return "Email test sent"
+# Removed publicly accessible test-email endpoint.

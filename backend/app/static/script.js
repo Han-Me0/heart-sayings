@@ -212,41 +212,57 @@ function renderIdiomsCarousel(idiomList) {
     });
 }
 
-function filterIdioms(allIdioms, languageFilter, searchTerm) {
+
+function filterIdioms(allIdioms, languageFilter, searchTerm, topicFilter = "all") {
     const term = (searchTerm || "").toLowerCase().trim();
+    const selectedTopic = topicFilter === "all" ? null : Number(topicFilter);
+    const hasLanguage = languageFilter && languageFilter !== "none";
+    const hasSearch = term.length > 0;
+    const hasTopic = selectedTopic !== null;
 
-    // nothing selected and no term => show nothing
-    if ((languageFilter === "none" || !languageFilter) && term.length === 0) return [];
+    // Initially show nothing until a filter or search is used.
+    if (!hasLanguage && !hasSearch && !hasTopic) return [];
 
-    // language only
-    if (languageFilter && languageFilter !== "none" && languageFilter !== "all" && term.length === 0) {
-        return allIdioms.filter(i => i.language === languageFilter);
-    }
-
-    // all + no term
-    if (term.length === 0) return allIdioms;
-
-    // global search
     return allIdioms.filter(i => {
-        const fields = [
-            i.language,
-            i.idiom,
-            i.idiom_translation,
-            i.meaning,
-            i.meaning_translation,
-            i.concept_description
-        ];
-        return fields.some(f => typeof f === "string" && f.toLowerCase().includes(term));
+        if (hasLanguage && languageFilter !== "all" && i.language !== languageFilter) {
+            return false;
+        }
+
+        if (hasTopic && !(i.topic_ids || []).some(id => Number(id) === selectedTopic)) {
+            return false;
+        }
+
+        if (hasSearch) {
+            const fields = [
+                i.language,
+                i.idiom,
+                i.idiom_translation,
+                i.meaning,
+                i.meaning_translation,
+                i.concept_description
+            ];
+
+            return fields.some(f =>
+                typeof f === "string" && f.toLowerCase().includes(term)
+            );
+        }
+
+        return true;
     });
 }
 
-function loadIdioms(languageFilter = "none", searchTerm = "") {
-    const allIdioms = window.idioms || []; // uses injected data
+function loadIdioms() {
+    const allIdioms = window.idioms || [];
+    const language = document.getElementById("languageSelector")?.value || "none";
+    const topic = document.getElementById("topicSelector")?.value || "all";
+    const search = document.getElementById("searchBar")?.value || "";
+
+    const filtered = filterIdioms(allIdioms, language, search, topic);
     const clickHint = document.getElementById("clickHint");
 
-    const filtered = filterIdioms(allIdioms, languageFilter, searchTerm);
-
-    if (clickHint) clickHint.style.display = filtered.length > 0 ? "block" : "none";
+    if (clickHint) {
+        clickHint.style.display = filtered.length > 0 ? "block" : "none";
+    }
 
     renderIdiomsCarousel(filtered);
 }
@@ -254,43 +270,34 @@ function loadIdioms(languageFilter = "none", searchTerm = "") {
 /* ---- Bind UI events ---- */
 function init() {
     const languageSelector = document.getElementById("languageSelector");
+    const topicSelector = document.getElementById("topicSelector");
     const searchBar = document.getElementById("searchBar");
 
-    if (!languageSelector) console.warn("#languageSelector not found");
-    if (!searchBar) console.warn("#searchBar not found");
+    // Filters work independently and can be combined.
+    for (const selector of [languageSelector, topicSelector]) {
+        selector?.addEventListener("change", () => {
+            hideConceptResults();
+            loadIdioms();
+        });
+    }
 
-    // Language change
-    languageSelector?.addEventListener("change", () => {
-        if (typeof hideConceptResults === "function") hideConceptResults();
-        if (searchBar) searchBar.value = "";
-        loadIdioms(languageSelector.value || "none", "");
-    });
-
-    // Search
     searchBar?.addEventListener("input", () => {
-        if (typeof hideConceptResults === "function") hideConceptResults();
-
-        // Match prior behavior: search across all languages
-        if (languageSelector) languageSelector.value = "none";
-
-        const term = (searchBar.value || "").toLowerCase().trim();
-        loadIdioms("none", term);
+        hideConceptResults();
+        loadIdioms();
     });
 
-    // Re-chunk carousel on breakpoint change
     let last = getCardsPerPage();
+
     window.addEventListener("resize", () => {
         const now = getCardsPerPage();
+
         if (now !== last) {
             last = now;
-            const lang = languageSelector ? languageSelector.value : "none";
-            const term = searchBar ? (searchBar.value || "").toLowerCase().trim() : "";
-            loadIdioms(lang, term);
+            loadIdioms();
         }
     }, { passive: true });
 
-    // initial state: show nothing until user selects/searches
-    loadIdioms("none", "");
+    loadIdioms();
 }
 
 document.addEventListener("DOMContentLoaded", init);

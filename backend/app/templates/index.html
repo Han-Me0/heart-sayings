@@ -58,6 +58,14 @@
         {% endfor %}
       </select>
 
+      <!-- Topic filter; functionality will be connected in script.js -->
+      <select id="topicSelector" class="red-select" aria-label="Select topic">
+        <option value="all">All topics</option>
+        {% for topic in topics %}
+          <option value="{{ topic.id }}">{{ topic.name }}</option>
+        {% endfor %}
+      </select>
+
     <!-- Removed inline oninput handler; JS will bind event listener -->
       <input type="text" id="searchBar" placeholder="Search by word, group of words or phrase ... ">
     </div>

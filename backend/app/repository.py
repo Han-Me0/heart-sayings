@@ -1,365 +1,264 @@
 from flask_mysqldb import MySQL
 from .email_helper import send_review_notification
 
-# SQL initialisation
 repo = MySQL()
 
-# Read idioms from database
+
+def _language_id(cur, language):
+    """Resolve the existing language name supplied by the current forms."""
+    if not isinstance(language, str) or not language.strip():
+        raise ValueError('Please select a language.')
+    cur.execute('SELECT id FROM languages WHERE name = %s', (language.strip(),))
+    row = cur.fetchone()
+    if row is None:
+        raise ValueError(f'Unknown language: {language}. Add it to languages first.')
+    return row[0]
+
+
 def get_all_ideoms():
     cur = repo.connection.cursor()
-    cur.execute("""
-        SELECT DISTINCT
-                i.id,
-                TRIM(i.language) AS language,
-                i.idiom,
-                i.meaning,
-                i.idiom_translation,
-                i.meaning_translation,
-                i.concept_id,
-                c.description AS concept_description
-        FROM idioms i
-        LEFT JOIN concepts c 
-            ON i.concept_id = c.id
-        WHERE i.language IS NOT NULL
-            AND TRIM(i.language) <> ''
-""")
-    
-    rows = cur.fetchall()
-    data = to_map(rows)
-    return data
+    cur.execute('''
+        SELECT DISTINCT i.id, l.name AS language, i.idiom, i.meaning,
+               i.idiom_translation, i.meaning_translation, i.concept_id,
+               c.description AS concept_description
+        FROM idioms AS i
+        JOIN languages AS l ON l.id = i.language_id
+        LEFT JOIN concepts AS c ON c.id = i.concept_id
+        ORDER BY i.id
+    ''')
+    idioms = to_map(cur.fetchall())
+
+    # A separate query avoids multiplying idiom rows when an idiom has
+    # several topics. Each idiom receives a list of topic IDs.
+    cur.execute('SELECT idiom_id, topic_id FROM idiom_topics')
+    topic_ids_by_idiom = {}
+    for idiom_id, topic_id in cur.fetchall():
+        topic_ids_by_idiom.setdefault(idiom_id, []).append(topic_id)
+
+    for idiom in idioms:
+        idiom['topic_ids'] = topic_ids_by_idiom.get(idiom['id'], [])
+
+    return idioms
+
 
 def get_idiom_by_id(id):
     cur = repo.connection.cursor()
-
-    cur.execute("""
-        SELECT
-            id,
-            language,
-            idiom,
-            meaning,
-            idiom_translation,
-            meaning_translation,
-            concept_id
-        FROM idioms
-        WHERE id = %s
-    """, (id,))
-
+    cur.execute('''
+        SELECT i.id, l.name AS language, i.idiom, i.meaning,
+               i.idiom_translation, i.meaning_translation, i.concept_id
+        FROM idioms AS i
+        JOIN languages AS l ON l.id = i.language_id
+        WHERE i.id = %s
+    ''', (id,))
     row = cur.fetchone()
-
     if not row:
         return None
+    return dict(zip(('id', 'language', 'idiom', 'meaning',
+                     'idiom_translation', 'meaning_translation', 'concept_id'), row))
 
-    return {
-        "id": row[0],
-        "language": row[1],
-        "idiom": row[2],
-        "meaning": row[3],
-        "idiom_translation": row[4],
-        "meaning_translation": row[5],
-        "concept_id": row[6]
-    }
 
-# edited so there will be no duplicate
 def get_all_concepts():
     cur = repo.connection.cursor()
-    cur.execute("""
-        SELECT id, description
-        FROM concepts
-        ORDER BY id
-    """)
-    rows = cur.fetchall()
-
+    cur.execute('SELECT id, description FROM concepts ORDER BY id')
     seen = set()
     result = []
-
-    for r in rows:
-        desc = (r[1] or "").strip()
-        if desc not in seen:
-            seen.add(desc)
-            result.append({"id": r[0], "description": desc})
-
+    for concept_id, description in cur.fetchall():
+        description = (description or '').strip()
+        if description not in seen:
+            seen.add(description)
+            result.append({'id': concept_id, 'description': description})
     return result
 
 
-# Create suggestions 
-def insert_suggestion(
-    language,
-    idiom,
-    meaning,
-    idiom_translation,
-    meaning_translation,
-    concept_id=None,
-    submitted_by_name=None,
-    submitted_by_email=None,
-    notify_user=False
-):
-    """
-    Insert a new user-submitted idiom suggestion into the database.
-    """
+def insert_suggestion(language, idiom, meaning, idiom_translation,
+                      meaning_translation, concept_id=None,
+                      submitted_by_name=None, submitted_by_email=None,
+                      notify_user=False):
     cur = repo.connection.cursor()
-    cur.execute("""
-    INSERT INTO idiom_suggestions 
-    (
-        language,
-        idiom,
-        meaning,
-        idiom_translation,
-        meaning_translation,
-        concept_id,
-        submitted_by_name,
-        submitted_by_email,
-        notify_user
-    )
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-""", (
-    language,
-    idiom,
-    meaning,
-    idiom_translation,
-    meaning_translation,
-    concept_id,
-    submitted_by_name,
-    submitted_by_email,
-    notify_user
-))
+    language_id = _language_id(cur, language)
+    cur.execute('''
+        INSERT INTO idiom_suggestions
+            (language_id, idiom, meaning, idiom_translation,
+             meaning_translation, concept_id, submitted_by_name,
+             submitted_by_email, notify_user)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+    ''', (language_id, idiom, meaning, idiom_translation,
+          meaning_translation, concept_id, submitted_by_name,
+          submitted_by_email, notify_user))
     repo.connection.commit()
 
-# Get a sorted list of all unique languages stored in the idioms table, ignoring empty or NULL values.
+
 def get_languages():
     cur = repo.connection.cursor()
-    cur.execute("""
-        SELECT DISTINCT language 
-                FROM(
-                SELECT TRIM(language) AS language
-                FROM idioms
-                WHERE language IS NOT NULL
-                ) t
-                WHERE language <> ''
-                ORDER BY language
-                """)
-    rows = cur.fetchall()
-    return [r[0] for r in rows]
+    cur.execute('SELECT name FROM languages ORDER BY name')
+    return [row[0] for row in cur.fetchall()]
+
 
 def get_concept_id_by_description(description):
     cur = repo.connection.cursor()
-
-    cur.execute("""
-        SELECT id
-        FROM concepts
-        WHERE LOWER(TRIM(description)) = LOWER(TRIM(%s))
-        LIMIT 1
-    """, (description,))
-
+    cur.execute('''
+        SELECT id FROM concepts
+        WHERE LOWER(TRIM(description)) = LOWER(TRIM(%s)) LIMIT 1
+    ''', (description,))
     row = cur.fetchone()
+    return row[0] if row else None
 
-    if row:
-        return row[0]
 
-    return None
-
-# ----------- helper mapping ----------
-# Convert raw data from a database to a map
 def to_map(raw_idioms):
-    result = []
+    return [dict(zip(('id', 'language', 'idiom', 'meaning',
+                      'idiom_translation', 'meaning_translation',
+                      'concept_id', 'concept_description'), row))
+            for row in raw_idioms]
 
-    for row in raw_idioms:
-        result.append({
-            "id": row[0],
-            "language": row[1],
-            "idiom": row[2],
-            "meaning": row[3],
-            "idiom_translation": row[4],
-            "meaning_translation": row[5],
-            "concept_id": row[6],
-            "concept_description": row[7]
-        })
-    return result
 
-# Admin review
 def get_pending_suggestions():
     cur = repo.connection.cursor()
-    cur.execute("""
-        SELECT 
-            s.id,
-            s.language,
-            s.idiom,
-            s.meaning,
-            s.idiom_translation,
-            s.meaning_translation,
-            s.concept_id,
-            s.status,
-            s.submitted_by_name,
-            s.submitted_by_email,
-            s.notify_user,
-            s.created_at,
-            CASE 
-                WHEN EXISTS (
-                    SELECT 1 
-                    FROM idioms i
-                    WHERE i.language = s.language
-                    AND i.idiom = s.idiom
-                ) THEN 1
-                ELSE 0
-            END AS is_duplicate
-        FROM idiom_suggestions s
+    # Preserve the original tuple column order for the admin templates.
+    cur.execute('''
+        SELECT s.id, l.name AS language, s.idiom, s.meaning,
+               s.idiom_translation, s.meaning_translation, s.concept_id,
+               s.status, s.submitted_by_name, s.submitted_by_email,
+               s.notify_user, s.created_at,
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM idioms AS i
+                   WHERE i.language_id = s.language_id AND i.idiom = s.idiom
+               ) THEN 1 ELSE 0 END AS is_duplicate
+        FROM idiom_suggestions AS s
+        JOIN languages AS l ON l.id = s.language_id
         WHERE s.status = 'pending'
         ORDER BY s.created_at DESC
-    """)
+    ''')
     return cur.fetchall()
+
 
 def approve_suggestion(id):
     cur = repo.connection.cursor()
-
-    cur.execute("""
-        SELECT 
-            language,
-            idiom,
-            meaning,
-            idiom_translation,
-            meaning_translation,
-            concept_id,
-            submitted_by_name,
-            submitted_by_email,
-            notify_user
+    cur.execute('''
+        SELECT language_id, idiom, meaning, idiom_translation,
+               meaning_translation, concept_id, submitted_by_name,
+               submitted_by_email, notify_user
         FROM idiom_suggestions
-        WHERE id = %s
-    """, (id,))
-
+        WHERE id = %s AND status = 'pending'
+        FOR UPDATE
+    ''', (id,))
     row = cur.fetchone()
-
     if not row:
+        repo.connection.rollback()
         return
-
-    language = row[0]
-    idiom = row[1]
-    meaning = row[2]
-    idiom_translation = row[3]
-    meaning_translation = row[4]
-    concept_id = row[5]
-    submitted_by_name = row[6]
-    submitted_by_email = row[7]
-    notify_user = row[8]
-
-    cur.execute("""
-        SELECT COUNT(*)
-        FROM idioms
-        WHERE language = %s
-        AND idiom = %s
-    """, (language, idiom))
-
-    count_existing = cur.fetchone()[0]
-
-    if count_existing == 0:
-        cur.execute("""
-            INSERT INTO idioms
-            (language, idiom, meaning, idiom_translation, meaning_translation, concept_id)
-            VALUES (%s, %s, %s, %s, %s, %s)
-        """, (
-            language,
-            idiom,
-            meaning,
-            idiom_translation,
-            meaning_translation,
-            concept_id
-        ))
-
-    cur.execute("""
-        UPDATE idiom_suggestions
-        SET status = 'approved'
-        WHERE id = %s
-    """, (id,))
-
-    repo.connection.commit()
-    
+    (language_id, idiom, meaning, idiom_translation, meaning_translation,
+     concept_id, submitted_by_name, submitted_by_email, notify_user) = row
+    try:
+        cur.execute('''
+            SELECT id FROM idioms
+            WHERE language_id = %s AND idiom = %s LIMIT 1
+        ''', (language_id, idiom))
+        if cur.fetchone() is None:
+            cur.execute('''
+                INSERT INTO idioms
+                    (language_id, idiom, meaning, idiom_translation,
+                     meaning_translation, concept_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            ''', (language_id, idiom, meaning, idiom_translation,
+                  meaning_translation, concept_id))
+            # Topic assignment is intentionally not automatic: new general
+            # idioms must not all be categorized as "Heart".
+        cur.execute('''
+            UPDATE idiom_suggestions SET status = 'approved' WHERE id = %s
+        ''', (id,))
+        repo.connection.commit()
+    except Exception:
+        repo.connection.rollback()
+        raise
     if notify_user and submitted_by_email:
         try:
-            send_review_notification(
-                submitted_by_email,
-                submitted_by_name,
-                idiom,
-                "approved"
-            )
-        except Exception as e:
-            print("Approval email failed:", e)
+            send_review_notification(submitted_by_email, submitted_by_name,
+                                     idiom, 'approved')
+        except Exception as exc:
+            print('Approval email failed:', exc)
+
 
 def reject_suggestion(id):
     cur = repo.connection.cursor()
-
-    cur.execute("""
-        SELECT
-            idiom,
-            submitted_by_name,
-            submitted_by_email,
-            notify_user
-        FROM idiom_suggestions
-        WHERE id = %s
-    """, (id,))
-
+    cur.execute('''
+        SELECT idiom, submitted_by_name, submitted_by_email, notify_user
+        FROM idiom_suggestions WHERE id = %s
+    ''', (id,))
     row = cur.fetchone()
-
     if not row:
         return
-
     idiom, submitted_by_name, submitted_by_email, notify_user = row
-
-    cur.execute("""
-        UPDATE idiom_suggestions
-        SET status = 'rejected'
-        WHERE id = %s
-    """, (id,))
-
+    cur.execute('''
+        UPDATE idiom_suggestions SET status = 'rejected' WHERE id = %s
+    ''', (id,))
     repo.connection.commit()
-
-    # Notify contributor if requested
     if notify_user and submitted_by_email:
-        send_review_notification(
-            submitted_by_email,
-            submitted_by_name,
-            idiom,
-            "rejected"
-        )
+        send_review_notification(submitted_by_email, submitted_by_name,
+                                 idiom, 'rejected')
 
-# Admin update/ delete
-def update_idiom(
-    id,
-    language,
-    idiom,
-    meaning,
-    idiom_translation,
-    meaning_translation,
-    concept_id
-):
+
+
+def update_idiom(id, language, idiom, meaning, idiom_translation,
+                 meaning_translation, concept_id, topic_ids=None):
     cur = repo.connection.cursor()
 
-    cur.execute("""
-        UPDATE idioms
-        SET
-            language = %s,
-            idiom = %s,
-            meaning = %s,
-            idiom_translation = %s,
-            meaning_translation = %s,
-            concept_id = %s
-        WHERE id = %s
-    """, (
-        language,
-        idiom,
-        meaning,
-        idiom_translation,
-        meaning_translation,
-        concept_id,
-        id
-    ))
+    try:
+        language_id = _language_id(cur, language)
 
-    repo.connection.commit()
+        cur.execute('''
+            UPDATE idioms
+            SET language_id = %s, idiom = %s, meaning = %s,
+                idiom_translation = %s, meaning_translation = %s,
+                concept_id = %s
+            WHERE id = %s
+        ''', (
+            language_id, idiom, meaning, idiom_translation,
+            meaning_translation, concept_id, id
+        ))
+
+        if topic_ids is not None:
+            cur.execute(
+                "DELETE FROM idiom_topics WHERE idiom_id = %s",
+                (id,)
+            )
+
+            for topic_id in topic_ids:
+                cur.execute('''
+                    INSERT INTO idiom_topics (idiom_id, topic_id)
+                    VALUES (%s, %s)
+                ''', (id, topic_id))
+
+        repo.connection.commit()
+
+    except Exception:
+        repo.connection.rollback()
+        raise
+
+    finally:
+        cur.close()
+
 
 
 def delete_idiom(id):
     cur = repo.connection.cursor()
-
-    cur.execute("""
-        DELETE FROM idioms
-        WHERE id = %s
-    """, (id,))
-
+    cur.execute('DELETE FROM idioms WHERE id = %s', (id,))
     repo.connection.commit()
+
+def get_all_topics():
+    cur = repo.connection.cursor()
+    try:
+        cur.execute("""
+            SELECT id, name, description
+            FROM topics
+            ORDER BY name
+        """)
+
+        return [
+            {
+                "id": row[0],
+                "name": row[1],
+                "description": row[2]
+            }
+            for row in cur.fetchall()
+        ]
+    finally:
+        cur.close()
