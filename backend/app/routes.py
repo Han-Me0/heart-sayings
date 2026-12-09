@@ -34,7 +34,8 @@ from .repository import (get_all_ideoms,
     get_idiom_by_id,
     update_idiom,
     delete_idiom,
-    get_all_topics
+    get_all_topics,
+    insert_topic
 )
 from .ai_helper import (
     suggest_concept_from_text,
@@ -400,3 +401,40 @@ def terms():
     return render_template("terms.html")
 
 # Removed publicly accessible test-email endpoint.
+
+
+@bp.route('/heart-sayings/admin/topics', methods=['GET', 'POST'])
+def admin_topics():
+    if not session.get("admin_logged_in"):
+        return redirect("/heart-sayings/admin/login")
+
+    error = None
+
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        description = request.form.get("description", "").strip()
+
+        try:
+            if not name:
+                raise ValueError("Topic name is required.")
+
+            if len(name) > 100 or len(description) > 255:
+                raise ValueError("Name or description is too long.")
+
+            if any(t["name"].casefold() == name.casefold()
+                   for t in get_all_topics()):
+                raise ValueError("This topic already exists.")
+
+            insert_topic(name, description)
+
+            return redirect("/heart-sayings/admin/topics")
+
+        except ValueError as exc:
+            error = str(exc)
+
+    return render_template(
+        "admin_topics.html",
+        topics=get_all_topics(),
+        error=error,
+        admin_logged_in=session.get("admin_logged_in")
+    )

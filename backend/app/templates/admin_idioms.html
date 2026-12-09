@@ -26,6 +26,9 @@
             <a href="/heart-sayings">Home</a>
             <a href="/heart-sayings/concepts">Concepts</a>
             {% if admin_logged_in %}
+    <a href="/heart-sayings/admin/topics">Manage Topics</a>
+{% endif %}
+            {% if admin_logged_in %}
                 <a href="/heart-sayings/admin/logout" class="admin-link">
                     Logout
                     <i class="fa-solid fa-right-from-bracket"></i>
@@ -56,6 +59,7 @@
                         <th>Idiom</th>
                         <th>Meaning</th>
                         <th>Concept</th>
+                        <th>Topics</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -73,6 +77,10 @@
 
                         <td>
                             {{ item.concept_description or "—" }}
+                        </td>
+
+                        <td>
+                            {{ item.topic_names | default([]) | join(', ') or "—" }}
                         </td>
 
                         <td>

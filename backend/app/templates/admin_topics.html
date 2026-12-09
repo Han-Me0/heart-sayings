@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Topics</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header class="site-header">
+    <div class="navbar">
+        <div class="navbar-logo">
+            <img id="logo"
+                 src="{{ url_for('static', filename='img/logo.png') }}"
+                 alt="logo JGU">
+        </div>
+
+        <h2 class="navbar-title">Heart sayings</h2>
+
+        <nav class="navigation">
+            <a href="/heart-sayings">Home</a>
+            <a href="/heart-sayings/admin/idioms">Manage Idioms</a>
+            <a href="/heart-sayings/admin/suggestions">Suggestions</a>
+            <a href="/heart-sayings/admin/logout">Logout</a>
+        </nav>
+    </div>
+
+    <div class="navbar-red-line"></div>
+</header>
+
+<div class="page admin-page">
+
+    <h1>Manage Topics</h1>
+
+    <div class="suggest-form">
+        <h2>Add a new topic</h2>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form method="post">
+            <div class="form-row">
+                <label for="name">Topic name</label>
+                <input id="name"
+                       name="name"
+                       type="text"
+                       placeholder="e.g. Animals"
+                       maxlength="100"
+                       required>
+            </div>
+
+            <div class="form-row">
+                <label for="description">Description</label>
+                <textarea id="description"
+                          name="description"
+                          placeholder="Describe this topic..."
+                          maxlength="255"></textarea>
+            </div>
+
+            <button type="submit" class="primary-btn">
+                Add Topic
+            </button>
+        </form>
+    </div>
+
+    <h2>Existing Topics ({{ topics|length }})</h2>
+
+    <div class="table-responsive">
+        <table class="review-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Topic</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for topic in topics %}
+                    <tr>
+                        <td>{{ topic.id }}</td>
+                        <td>{{ topic.name }}</td>
+                        <td>{{ topic.description or "—" }}</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="3">No topics found.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+</body>
+</html>

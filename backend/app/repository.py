@@ -28,16 +28,27 @@ def get_all_ideoms():
     ''')
     idioms = to_map(cur.fetchall())
 
-    # A separate query avoids multiplying idiom rows when an idiom has
-    # several topics. Each idiom receives a list of topic IDs.
-    cur.execute('SELECT idiom_id, topic_id FROM idiom_topics')
+    
+    # Retrieve topic IDs and names for each idiom
+    cur.execute('''
+        SELECT it.idiom_id, it.topic_id, t.name
+        FROM idiom_topics AS it
+        JOIN topics AS t ON t.id = it.topic_id
+        ORDER BY t.name
+    ''')
+
     topic_ids_by_idiom = {}
-    for idiom_id, topic_id in cur.fetchall():
+    topic_names_by_idiom = {}
+
+    for idiom_id, topic_id, topic_name in cur.fetchall():
         topic_ids_by_idiom.setdefault(idiom_id, []).append(topic_id)
+        topic_names_by_idiom.setdefault(idiom_id, []).append(topic_name)
 
     for idiom in idioms:
         idiom['topic_ids'] = topic_ids_by_idiom.get(idiom['id'], [])
+        idiom['topic_names'] = topic_names_by_idiom.get(idiom['id'], [])
 
+    cur.close()
     return idioms
 
 
@@ -260,5 +271,31 @@ def get_all_topics():
             }
             for row in cur.fetchall()
         ]
+    finally:
+        cur.close()
+
+
+def insert_topic(name, description=None):
+    name = name.strip()
+    description = (description or "").strip() or None
+
+    if not name:
+        raise ValueError("Topic name is required.")
+
+    cur = repo.connection.cursor()
+
+    try:
+        cur.execute("""
+            INSERT INTO topics (name, description)
+            VALUES (%s, %s)
+        """, (name, description))
+
+        repo.connection.commit()
+        return cur.lastrowid
+
+    except Exception:
+        repo.connection.rollback()
+        raise
+
     finally:
         cur.close()
